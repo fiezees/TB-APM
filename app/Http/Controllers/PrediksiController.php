@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\Log;
 class PrediksiController extends Controller
 {
     /**
+     * URL endpoint Flask ML Model
+     */
+    private $flaskApiUrl = 'http://127.0.0.1:5000/api/predict-ekstrem';
+
+    /**
      * Menampilkan Halaman Dashboard Utama / Prediksi
      */
     public function index()
@@ -18,56 +23,68 @@ class PrediksiController extends Controller
     }
 
     /**
-     * Memproses input manual dan mengirim ke external API
+     * Memproses input manual 13 parameter BMKG dan mengirim ke Flask ML API
      */
     public function predictManual(Request $request)
     {
-        // 1. Validasi input dari user
+        // 1. Validasi 13 fitur BMKG
         $validated = $request->validate([
-            'suhu'      => 'required|numeric',
-            'kelembapan'=> 'required|numeric',
-            'tekanan'   => 'required|numeric',
-            'angin'     => 'required|numeric',
+            'TN'                  => 'required|numeric',
+            'TX'                  => 'required|numeric',
+            'TAVG'                => 'required|numeric',
+            'RH_AVG'              => 'required|numeric',
+            'RR'                  => 'required|numeric',
+            'SS'                  => 'required|numeric',
+            'FF_X'                => 'required|numeric',
+            'DDD_X'               => 'required|numeric',
+            'FF_AVG'              => 'required|numeric',
+            'DDD_CAR'             => 'required|string',
+            'RR_1_Hari_Lalu'      => 'required|numeric',
+            'RH_AVG_1_Hari_Lalu'  => 'required|numeric',
+            'TAVG_1_Hari_Lalu'    => 'required|numeric',
         ]);
 
         try {
-            // 2. Simulasi pemanggilan HTTP POST ke external API (Apache Spark/Python)
-            // Menggunakan timeout agar tidak hang jika API mati
-            /* 
-            // Kode asli jika API sudah tersedia:
-            $response = Http::timeout(10)->post('http://api-spark-dummy.local/predict', [
-                'suhu' => $validated['suhu'],
-                'kelembapan' => $validated['kelembapan'],
-                'tekanan' => $validated['tekanan'],
-                'angin' => $validated['angin']
-            ]);
-            
-            if ($response->successful()) {
-                $hasil = $response->json();
-            }
-            */
-
-            // DUMMY RESPONSE (Mocking hasil prediksi)
-            // Asumsi probabilitas dihitung secara dummy dari kombinasi nilai
-            $probabilitas = min(100, max(0, ($validated['suhu'] * 1.5) + ($validated['kelembapan'] * 0.5) - ($validated['tekanan'] * 0.05) + ($validated['angin'] * 2)));
-            $kategori = $probabilitas >= 60 ? 'Ekstrem' : 'Tidak Ekstrem';
-
-            $hasil = [
-                'kategori' => $kategori,
-                'probabilitas' => round($probabilitas, 2)
+            // 2. Bungkus payload sesuai format yang Flask butuhkan
+            $payload = [
+                'TN'                  => (float) $validated['TN'],
+                'TX'                  => (float) $validated['TX'],
+                'TAVG'                => (float) $validated['TAVG'],
+                'RH_AVG'              => (float) $validated['RH_AVG'],
+                'RR'                  => (float) $validated['RR'],
+                'SS'                  => (float) $validated['SS'],
+                'FF_X'                => (float) $validated['FF_X'],
+                'DDD_X'               => (float) $validated['DDD_X'],
+                'FF_AVG'              => (float) $validated['FF_AVG'],
+                'DDD_CAR'             => $validated['DDD_CAR'],
+                'RR_1_Hari_Lalu'      => (float) $validated['RR_1_Hari_Lalu'],
+                'RH_AVG_1_Hari_Lalu'  => (float) $validated['RH_AVG_1_Hari_Lalu'],
+                'TAVG_1_Hari_Lalu'    => (float) $validated['TAVG_1_Hari_Lalu'],
             ];
 
-            // 3. Mengembalikan response dengan membawa data hasil prediksi
-            return back()->with([
-                'success' => 'Prediksi berhasil dilakukan!',
-                'hasil_manual' => $hasil,
-                'input_data' => $validated
-            ]);
+            // 3. Kirim HTTP POST ke Flask ML API
+            $response = Http::timeout(10)->post($this->flaskApiUrl, $payload);
+
+            if ($response->successful()) {
+                $hasilMl = $response->json();
+
+                $hasil = [
+                    'kategori'      => $hasilMl['potensi_ekstrem_besok'] == 1 ? 'Ekstrem' : 'Tidak Ekstrem',
+                    'probabilitas'  => $hasilMl['probabilitas_ekstrem'],
+                ];
+
+                return back()->with([
+                    'success'      => 'Prediksi berhasil dilakukan!',
+                    'hasil_manual' => $hasil,
+                    'input_data'   => $validated,
+                ]);
+            }
+
+            return back()->with('error', 'Flask API mengembalikan error: ' . $response->body());
 
         } catch (\Exception $e) {
-            // Mencatat error jika API bermasalah
-            Log::error('API Error: ' . $e->getMessage());
-            return back()->with('error', 'Gagal menghubungi server prediksi. Silakan coba lagi.');
+            Log::error('Flask API Error: ' . $e->getMessage());
+            return back()->with('error', 'Gagal menghubungi server Flask. Pastikan Flask berjalan di port 5000. Error: ' . $e->getMessage());
         }
     }
 
@@ -101,32 +118,72 @@ class PrediksiController extends Controller
     }
 
     /**
-     * Memproses What-If Analysis via AJAX
+     * Memproses What-If Analysis via AJAX — mengirim ke Flask ML API secara real-time
      */
     public function whatIfAnalysis(Request $request)
     {
-        // Pastikan request berupa JSON / AJAX
         $validated = $request->validate([
-            'suhu'      => 'required|numeric',
-            'kelembapan'=> 'required|numeric',
-            'tekanan'   => 'required|numeric',
-            'angin'     => 'required|numeric',
+            'TN'                  => 'required|numeric',
+            'TX'                  => 'required|numeric',
+            'TAVG'                => 'required|numeric',
+            'RH_AVG'              => 'required|numeric',
+            'RR'                  => 'required|numeric',
+            'SS'                  => 'required|numeric',
+            'FF_X'                => 'required|numeric',
+            'DDD_X'               => 'required|numeric',
+            'FF_AVG'              => 'required|numeric',
+            'DDD_CAR'             => 'required|string',
+            'RR_1_Hari_Lalu'      => 'required|numeric',
+            'RH_AVG_1_Hari_Lalu'  => 'required|numeric',
+            'TAVG_1_Hari_Lalu'    => 'required|numeric',
         ]);
 
-        // Simulasi hitung probabilitas dummy secara real-time
-        // Dalam kasus nyata, di sini menembak API Spark yang sama seperti predictManual
-        $probabilitas = min(100, max(0, ($validated['suhu'] * 1.5) + ($validated['kelembapan'] * 0.5) - ($validated['tekanan'] * 0.05) + ($validated['angin'] * 2)));
-        $kategori = $probabilitas >= 60 ? 'Ekstrem' : 'Tidak Ekstrem';
+        try {
+            $payload = [
+                'TN'                  => (float) $validated['TN'],
+                'TX'                  => (float) $validated['TX'],
+                'TAVG'                => (float) $validated['TAVG'],
+                'RH_AVG'              => (float) $validated['RH_AVG'],
+                'RR'                  => (float) $validated['RR'],
+                'SS'                  => (float) $validated['SS'],
+                'FF_X'                => (float) $validated['FF_X'],
+                'DDD_X'               => (float) $validated['DDD_X'],
+                'FF_AVG'              => (float) $validated['FF_AVG'],
+                'DDD_CAR'             => $validated['DDD_CAR'],
+                'RR_1_Hari_Lalu'      => (float) $validated['RR_1_Hari_Lalu'],
+                'RH_AVG_1_Hari_Lalu'  => (float) $validated['RH_AVG_1_Hari_Lalu'],
+                'TAVG_1_Hari_Lalu'    => (float) $validated['TAVG_1_Hari_Lalu'],
+            ];
 
-        // Mengembalikan response JSON untuk di-parse oleh JS di Frontend
-        return response()->json([
-            'status' => 'success',
-            'data' => [
-                'kategori' => $kategori,
-                'probabilitas' => round($probabilitas, 2),
-                'indikator_warna' => $probabilitas >= 60 ? 'text-red-600' : 'text-green-600',
-                'bg_warna' => $probabilitas >= 60 ? 'bg-red-100' : 'bg-green-100'
-            ]
-        ]);
+            $response = Http::timeout(10)->post($this->flaskApiUrl, $payload);
+
+            if ($response->successful()) {
+                $hasilMl = $response->json();
+                $probabilitas = $hasilMl['probabilitas_ekstrem'];
+                $kategori = $hasilMl['potensi_ekstrem_besok'] == 1 ? 'Ekstrem' : 'Tidak Ekstrem';
+
+                return response()->json([
+                    'status' => 'success',
+                    'data' => [
+                        'kategori'        => $kategori,
+                        'probabilitas'    => round($probabilitas, 2),
+                        'indikator_warna' => $probabilitas >= 10 ? 'text-red-600' : 'text-green-600',
+                        'bg_warna'        => $probabilitas >= 10 ? 'bg-red-50' : 'bg-green-50',
+                    ]
+                ]);
+            }
+
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Flask API error: ' . $response->body()
+            ], 500);
+
+        } catch (\Exception $e) {
+            Log::error('What-If Flask API Error: ' . $e->getMessage());
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal menghubungi Flask: ' . $e->getMessage()
+            ], 500);
+        }
     }
 }
