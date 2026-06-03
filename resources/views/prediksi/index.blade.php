@@ -141,28 +141,6 @@
                 </form>
             </section>
 
-            <!-- UPLOAD CSV -->
-            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-6 overflow-hidden">
-                <h2 class="text-base sm:text-lg md:text-xl font-bold text-gray-800 mb-4 border-b pb-2 break-words">Batch Processing (Upload CSV)</h2>
-                @if(session('upload_success'))
-                <div class="mb-4 bg-blue-50 border border-blue-200 text-blue-700 px-4 py-3 rounded relative text-sm">{{ session('upload_success') }}</div>
-                @endif
-                <form action="{{ route('prediksi.upload') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
-                    @csrf
-                    <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-xl hover:border-blue-500 transition-colors bg-gray-50 cursor-pointer" onclick="document.getElementById('file-upload').click()">
-                        <div class="space-y-2 text-center pointer-events-none">
-                            <div class="bg-blue-100 text-blue-600 w-12 h-12 rounded-full flex items-center justify-center mx-auto">
-                                <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-                            </div>
-                            <div class="text-sm text-gray-600"><span class="font-semibold text-blue-600">Klik untuk upload</span> atau drag and drop</div>
-                            <p class="text-xs text-gray-500">File CSV hingga 5MB</p>
-                        </div>
-                        <input id="file-upload" name="file_csv" type="file" class="hidden" accept=".csv" required onchange="document.getElementById('file-name').textContent = this.files[0]?.name || ''">
-                    </div>
-                    <p id="file-name" class="text-sm text-center text-gray-500 mt-2 font-medium"></p>
-                    <button type="submit" class="w-full bg-gray-800 hover:bg-gray-900 text-white font-medium py-2.5 px-4 rounded-md transition-colors shadow-sm">Proses Batch Data</button>
-                </form>
-            </section>
         </div>
 
         <!-- KOLOM KANAN: WHAT-IF ANALYSIS -->
@@ -190,25 +168,31 @@
                         </template>
                     </div>
 
-                    <!-- Input fields untuk 8 parameter lainnya -->
+                    <!-- Parameter Lanjutan (8 lainnya) - juga pakai slider -->
                     <details class="mt-2">
                         <summary class="text-sm font-semibold text-gray-600 cursor-pointer hover:text-blue-600">Parameter Lanjutan (8 lainnya)</summary>
-                        <div class="grid grid-cols-2 gap-2 mt-3">
-                            <template x-for="f in fields" :key="f.key">
+                        <div class="space-y-3 mt-3">
+                            <template x-for="s in advancedSliders" :key="s.key">
                                 <div>
-                                    <label class="block text-xs font-medium text-gray-600 mb-1" x-text="f.label"></label>
-                                    <template x-if="f.type === 'select'">
-                                        <select x-model="params[f.key]" @change="fetchPrediction()" class="w-full rounded-md border-gray-300 shadow-sm px-2 py-1.5 border text-xs">
-                                            <template x-for="o in f.options" :key="o">
-                                                <option :value="o" x-text="o"></option>
-                                            </template>
-                                        </select>
-                                    </template>
-                                    <template x-if="f.type !== 'select'">
-                                        <input type="number" :step="f.step || 0.1" x-model="params[f.key]" @change="fetchPrediction()" class="w-full rounded-md border-gray-300 shadow-sm px-2 py-1.5 border text-xs">
-                                    </template>
+                                    <div class="flex justify-between mb-1">
+                                        <label class="text-xs font-medium text-gray-700" x-text="s.label"></label>
+                                        <span class="text-xs font-bold text-blue-600" x-text="params[s.key]"></span>
+                                    </div>
+                                    <input type="range" :min="s.min" :max="s.max" :step="s.step" x-model="params[s.key]" @input.debounce.300ms="fetchPrediction()" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
                                 </div>
                             </template>
+                            <!-- DDD_CAR tetap select karena berupa pilihan teks -->
+                            <div>
+                                <div class="flex justify-between mb-1">
+                                    <label class="text-xs font-medium text-gray-700">Arah Angin Dominan / DDD_CAR</label>
+                                    <span class="text-xs font-bold text-blue-600" x-text="params.DDD_CAR"></span>
+                                </div>
+                                <select x-model="params.DDD_CAR" @change="fetchPrediction()" class="w-full rounded-md border-gray-300 shadow-sm px-2 py-1.5 border text-xs">
+                                    <template x-for="o in ['C','E','N','NE','NW','S','SE','SW','W']" :key="o">
+                                        <option :value="o" x-text="o"></option>
+                                    </template>
+                                </select>
+                            </div>
                         </div>
                     </details>
 
@@ -233,6 +217,113 @@
             </section>
         </div>
     </div>
+
+            <!-- UPLOAD CSV -->
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-6 overflow-hidden">
+                <h2 class="text-base sm:text-lg md:text-xl font-bold text-gray-800 mb-4 border-b pb-2 break-words">Batch Processing (Upload CSV)</h2>
+
+                @if(session('error'))
+                <div class="mb-4 bg-red-50 border-l-4 border-red-500 text-red-700 px-4 py-3 rounded relative text-sm">{{ session('error') }}</div>
+                @endif
+
+                @if(session('upload_success'))
+                <div class="mb-4 bg-green-50 border-l-4 border-green-500 text-green-700 px-4 py-3 rounded relative text-sm">{{ session('upload_success') }}</div>
+                @endif
+
+                <form action="{{ route('prediksi.upload') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
+                    @csrf
+                    <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-xl hover:border-blue-500 transition-colors bg-gray-50 cursor-pointer" onclick="document.getElementById('file-upload').click()">
+                        <div class="space-y-2 text-center pointer-events-none">
+                            <div class="bg-blue-100 text-blue-600 w-12 h-12 rounded-full flex items-center justify-center mx-auto">
+                                <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
+                            </div>
+                            <div class="text-sm text-gray-600"><span class="font-semibold text-blue-600">Klik untuk upload</span> atau drag and drop</div>
+                            <p class="text-xs text-gray-500">File CSV hingga 5MB (maks. 500 baris)</p>
+                        </div>
+                        <input id="file-upload" name="file_csv" type="file" class="hidden" accept=".csv" required onchange="document.getElementById('file-name').textContent = this.files[0]?.name || ''">
+                    </div>
+                    <p id="file-name" class="text-sm text-center text-gray-500 mt-2 font-medium"></p>
+                    <button type="submit" class="w-full bg-gray-800 hover:bg-gray-900 text-white font-medium py-2.5 px-4 rounded-md transition-colors shadow-sm">Proses Batch Data</button>
+                </form>
+
+                <!-- Format CSV Guide -->
+                <details class="mt-4">
+                    <summary class="text-sm font-semibold text-gray-600 cursor-pointer hover:text-blue-600">📋 Format CSV yang Diterima</summary>
+                    <div class="mt-2 bg-gray-50 rounded-lg p-3 border border-gray-200">
+                        <p class="text-xs text-gray-500 mb-2">Header CSV harus memiliki 13 kolom berikut (case-sensitive):</p>
+                        <code class="text-xs bg-white px-2 py-1 rounded border block overflow-x-auto whitespace-nowrap">TN,TX,TAVG,RH_AVG,RR,SS,FF_X,DDD_X,FF_AVG,DDD_CAR,RR_1_Hari_Lalu,RH_AVG_1_Hari_Lalu,TAVG_1_Hari_Lalu</code>
+                        <p class="text-xs text-gray-500 mt-2">Contoh baris data:</p>
+                        <code class="text-xs bg-white px-2 py-1 rounded border block overflow-x-auto whitespace-nowrap">23.5,32.1,27.8,82,15.3,5.2,7.5,180,4.2,N,10.5,78,27.0</code>
+                    </div>
+                </details>
+
+                <!-- Batch Results -->
+                @if(session('batch_results'))
+                <div class="mt-6 space-y-4">
+                    <!-- Summary Cards -->
+                    @php $summary = session('batch_summary'); @endphp
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-blue-50 rounded-lg p-3 text-center border border-blue-100">
+                            <p class="text-2xl font-bold text-blue-700">{{ $summary['total'] }}</p>
+                            <p class="text-xs text-blue-600 font-medium">Total Data</p>
+                        </div>
+                        <div class="bg-red-50 rounded-lg p-3 text-center border border-red-100">
+                            <p class="text-2xl font-bold text-red-700">{{ $summary['ekstrem'] }}</p>
+                            <p class="text-xs text-red-600 font-medium">Ekstrem</p>
+                        </div>
+                        <div class="bg-green-50 rounded-lg p-3 text-center border border-green-100">
+                            <p class="text-2xl font-bold text-green-700">{{ $summary['tidak_ekstrem'] }}</p>
+                            <p class="text-xs text-green-600 font-medium">Tidak Ekstrem</p>
+                        </div>
+                    </div>
+
+                    <!-- Results Table -->
+                    <div class="border border-gray-200 rounded-lg overflow-hidden">
+                        <div class="flex items-center justify-between bg-gray-50 px-4 py-2 border-b border-gray-200">
+                            <h3 class="text-sm font-bold text-gray-700">Hasil Prediksi Detail</h3>
+                            <button onclick="downloadBatchCSV()" class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-md transition-colors flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                Download CSV
+                            </button>
+                        </div>
+                        <div class="max-h-96 overflow-auto">
+                            <table class="w-full text-xs" id="batchResultsTable">
+                                <thead class="bg-gray-50 sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600 border-b">#</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600 border-b">TN</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600 border-b">TX</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600 border-b">RH_AVG</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600 border-b">RR</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600 border-b">DDD_CAR</th>
+                                        <th class="px-3 py-2 text-center font-semibold text-gray-600 border-b">Probabilitas</th>
+                                        <th class="px-3 py-2 text-center font-semibold text-gray-600 border-b">Kategori</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @foreach(session('batch_results') as $result)
+                                    <tr class="hover:bg-gray-50 transition-colors">
+                                        <td class="px-3 py-2 text-gray-500">{{ $result['row'] }}</td>
+                                        <td class="px-3 py-2">{{ $result['input']['TN'] ?? '-' }}</td>
+                                        <td class="px-3 py-2">{{ $result['input']['TX'] ?? '-' }}</td>
+                                        <td class="px-3 py-2">{{ $result['input']['RH_AVG'] ?? '-' }}</td>
+                                        <td class="px-3 py-2">{{ $result['input']['RR'] ?? '-' }}</td>
+                                        <td class="px-3 py-2">{{ $result['input']['DDD_CAR'] ?? '-' }}</td>
+                                        <td class="px-3 py-2 text-center font-semibold">{{ $result['probabilitas'] }}%</td>
+                                        <td class="px-3 py-2 text-center">
+                                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ $result['kategori'] === 'Ekstrem' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700' }}">
+                                                {{ $result['kategori'] }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                @endif
+            </section>
 </div>
 @endsection
 
@@ -242,26 +333,25 @@
 document.addEventListener('alpine:init', () => {
     Alpine.data('whatIfAnalyzer', () => ({
         params: {
-            TN: 23, TX: 32, TAVG: 27, RH_AVG: 80, RR: 15,
-            SS: 5, FF_X: 7, DDD_X: 180, FF_AVG: 4, DDD_CAR: 'N',
-            RR_1_Hari_Lalu: 10, RH_AVG_1_Hari_Lalu: 78, TAVG_1_Hari_Lalu: 27
+            TN: 0, TX: 0, TAVG: 0, RH_AVG: 0, RR: 0,
+            SS: 0, FF_X: 0, DDD_X: 0, FF_AVG: 0, DDD_CAR: 'C',
+            RR_1_Hari_Lalu: 0, RH_AVG_1_Hari_Lalu: 0, TAVG_1_Hari_Lalu: 0
         },
         sliders: [
-            { key: 'TN', label: 'Suhu Min / TN (°C)', min: 18, max: 30, step: 0.5 },
-            { key: 'TX', label: 'Suhu Max / TX (°C)', min: 25, max: 40, step: 0.5 },
-            { key: 'RH_AVG', label: 'Kelembapan / RH_AVG (%)', min: 40, max: 100, step: 1 },
-            { key: 'RR', label: 'Curah Hujan / RR (mm)', min: 0, max: 150, step: 1 },
-            { key: 'FF_X', label: 'Kec. Angin Maks / FF_X (m/s)', min: 0, max: 30, step: 0.5 }
+            { key: 'TN', label: 'Suhu Min / TN (°C)', min: 0, max: 30, step: 0.1 },
+            { key: 'TX', label: 'Suhu Max / TX (°C)', min: 0, max: 40, step: 0.1 },
+            { key: 'RH_AVG', label: 'Kelembapan / RH_AVG (%)', min: 0, max: 100, step: 0.1 },
+            { key: 'RR', label: 'Curah Hujan / RR (mm)', min: 0, max: 150, step: 0.1 },
+            { key: 'FF_X', label: 'Kec. Angin Maks / FF_X (m/s)', min: 0, max: 30, step: 0.1 }
         ],
-        fields: [
-            { key: 'TAVG', label: 'Suhu Rata-rata (°C)', step: 0.1 },
-            { key: 'SS', label: 'Lama Penyinaran (jam)', step: 0.1 },
-            { key: 'DDD_X', label: 'Arah Angin Maks (°)', step: 1 },
-            { key: 'FF_AVG', label: 'Kec. Angin Rata-rata (m/s)', step: 0.1 },
-            { key: 'DDD_CAR', label: 'Arah Angin Dominan', type: 'select', options: ['C','E','N','NE','NW','S','SE','SW','W'] },
-            { key: 'RR_1_Hari_Lalu', label: 'Curah Hujan Kemarin (mm)', step: 0.1 },
-            { key: 'RH_AVG_1_Hari_Lalu', label: 'Kelembapan Kemarin (%)', step: 1 },
-            { key: 'TAVG_1_Hari_Lalu', label: 'Suhu Rata-rata Kemarin (°C)', step: 0.1 }
+        advancedSliders: [
+            { key: 'TAVG', label: 'Suhu Rata-rata / TAVG (°C)', min: 0, max: 35, step: 0.1 },
+            { key: 'SS', label: 'Lama Penyinaran / SS (jam)', min: 0, max: 12, step: 0.1 },
+            { key: 'DDD_X', label: 'Arah Angin Maks / DDD_X (°)', min: 0, max: 360, step: 0.1 },
+            { key: 'FF_AVG', label: 'Kec. Angin Rata-rata / FF_AVG (m/s)', min: 0, max: 15, step: 0.1 },
+            { key: 'RR_1_Hari_Lalu', label: 'Curah Hujan Kemarin (mm)', min: 0, max: 150, step: 0.1 },
+            { key: 'RH_AVG_1_Hari_Lalu', label: 'Kelembapan Kemarin (%)', min: 0, max: 100, step: 0.1 },
+            { key: 'TAVG_1_Hari_Lalu', label: 'Suhu Rata-rata Kemarin (°C)', min: 0, max: 35, step: 0.1 }
         ],
         result: { kategori: 'Menghitung...', probabilitas: 0, indikator_warna: '', bg_warna: '' },
         loading: false,
@@ -292,10 +382,15 @@ document.addEventListener('alpine:init', () => {
             this.loading = true;
             this.apiError = '';
             try {
+                // Cast semua parameter numerik ke Number agar tidak dikirim sebagai string
+                const numericPayload = {};
+                for (const [key, value] of Object.entries(this.params)) {
+                    numericPayload[key] = key === 'DDD_CAR' ? value : Number(value);
+                }
                 const response = await fetch('{{ route("prediksi.whatif") }}', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content') },
-                    body: JSON.stringify(this.params)
+                    body: JSON.stringify(numericPayload)
                 });
                 const res = await response.json();
                 if (res.status === 'success') {
@@ -315,5 +410,31 @@ document.addEventListener('alpine:init', () => {
         }
     }))
 })
+
+// Fungsi download hasil batch ke CSV
+function downloadBatchCSV() {
+    const table = document.getElementById('batchResultsTable');
+    if (!table) return;
+
+    let csv = [];
+    const rows = table.querySelectorAll('tr');
+    rows.forEach(row => {
+        const cols = row.querySelectorAll('td, th');
+        const rowData = [];
+        cols.forEach(col => rowData.push('"' + col.innerText.trim().replace(/"/g, '""') + '"'));
+        csv.push(rowData.join(','));
+    });
+
+    const csvContent = csv.join('\n');
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', 'hasil_batch_prediksi_' + new Date().toISOString().slice(0,10) + '.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
 </script>
 @endpush
